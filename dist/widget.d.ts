@@ -1,0 +1,34 @@
+import { WidgetConfig } from "./types";
+import "./styles.css";
+export declare class TelegramWidget {
+    private container;
+    private config;
+    private messages;
+    private allMessages;
+    private isConnected;
+    private error;
+    private eventSource;
+    private messagesContainer;
+    private reconnectTimeout;
+    private reconnectAttempts;
+    private readonly maxReconnectAttempts;
+    private readonly baseReconnectDelay;
+    private actualGroupId;
+    private customStyleElement;
+    constructor(containerId: string, config: WidgetConfig);
+    private init;
+    private fetchGroupId;
+    private render;
+    private connect;
+    private filterAndRenderMessages;
+    private renderMessages;
+    private renderMessage;
+    private renderMessageContent;
+    private updateStatus;
+    private setError;
+    private escapeHtml;
+    private formatTime;
+    private injectCustomCSS;
+    private scopeCSS;
+    destroy(): void;
+}

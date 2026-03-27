@@ -1,0 +1,480 @@
+import { TelegramChatMessage, WidgetConfig } from "./types";
+import { getThemeConfig, generateCSSVariables } from "./themes";
+import "./styles.css";
+
+export class TelegramWidget {
+  private container: HTMLElement;
+  private config: Required<
+    Omit<
+      WidgetConfig,
+      "groupId" | "customColors" | "customStyles" | "customCSS"
+    >
+  > & {
+    groupId?: number;
+    customColors?: WidgetConfig["customColors"];
+    customStyles?: WidgetConfig["customStyles"];
+    customCSS?: string;
+  };
+  private messages: TelegramChatMessage[] = [];
+  private allMessages: TelegramChatMessage[] = []; // Store all messages from backend
+  private isConnected: boolean = false;
+  private error: string | null = null;
+  private eventSource: EventSource | null = null;
+  private messagesContainer: HTMLElement | null = null;
+  private reconnectTimeout: number | null = null;
+  private reconnectAttempts: number = 0;
+  private readonly maxReconnectAttempts: number = 5;
+  private readonly baseReconnectDelay: number = 3000;
+  private actualGroupId: number | null = null;
+  private customStyleElement: HTMLStyleElement | null = null;
+
+  constructor(containerId: string, config: WidgetConfig) {
+    const element = document.getElementById(containerId);
+    if (!element) {
+      throw new Error(`Container with id "${containerId}" not found`);
+    }
+    this.container = element;
+
+    if (!config.apiUrl) {
+      throw new Error("apiUrl is required in widget configuration");
+    }
+
+    this.config = {
+      apiUrl: config.apiUrl,
+      groupId: config.groupId,
+      maxMessages: config.maxMessages || 50,
+      autoScroll: config.autoScroll !== false,
+      groupUrl: config.groupUrl || "",
+      title: config.title || "Telegram Group Chat",
+      blurredUsernames: config.blurredUsernames || [],
+      blurMessage: config.blurMessage || "Tham gia nhóm để xem kèo",
+      height: config.height || "600px",
+      theme: config.theme || "dark",
+      customColors: config.customColors,
+      customStyles: config.customStyles,
+      customCSS: config.customCSS,
+      showTimestamp: config.showTimestamp !== false,
+      showAvatar: config.showAvatar !== false,
+      showHeader: config.showHeader !== false,
+      showFooter: config.showFooter !== false,
+      compactMode: config.compactMode || false,
+    };
+
+    this.init();
+  }
+
+  private async init(): Promise<void> {
+    this.render();
+    this.injectCustomCSS();
+    await this.fetchGroupId();
+    // Always connect, even without groupId (backend sends all messages)
+    this.connect();
+  }
+
+  private async fetchGroupId(): Promise<void> {
+    // If groupId is provided, use it
+    if (this.config.groupId) {
+      this.actualGroupId = this.config.groupId;
+    }
+    // If no groupId, widget will show all messages from all groups
+  }
+
+  private render(): void {
+    this.container.style.height = this.config.height;
+
+    // Apply theme
+    const themeConfig = getThemeConfig(
+      this.config.theme,
+      this.config.customColors,
+      this.config.customStyles,
+    );
+    const cssVars = generateCSSVariables(themeConfig);
+
+    const headerStyle = themeConfig.styles.headerStyle || "gradient";
+    const messageStyle = themeConfig.styles.messageStyle || "elevated";
+    const avatarStyle = themeConfig.styles.avatarStyle || "circle";
+    const compactClass = this.config.compactMode ? "compact" : "";
+
+    this.container.innerHTML = `
+      <div class="telegram-widget-container ${compactClass}" style="${cssVars}">
+        ${
+          this.config.showHeader
+            ? `
+        <div class="telegram-widget-header ${headerStyle}">
+          <div class="telegram-widget-header-left">
+            <span class="telegram-widget-icon">💬</span>
+            <h2 class="telegram-widget-title">${this.escapeHtml(this.config.title)}</h2>
+          </div>
+          <div class="telegram-widget-header-right">
+            <div class="telegram-widget-status ${this.isConnected ? "connected" : "disconnected"}"></div>
+            <span class="telegram-widget-count">${this.messages.length} tin nhắn</span>
+          </div>
+        </div>
+        `
+            : ""
+        }
+        <div class="telegram-widget-error" style="display: none;">
+          <p class="telegram-widget-error-text"></p>
+        </div>
+        <div class="telegram-widget-messages" data-message-style="${messageStyle}" data-avatar-style="${avatarStyle}">
+          <div class="telegram-widget-empty">
+            <p class="telegram-widget-empty-text">Chưa có tin nhắn nào</p>
+          </div>
+        </div>
+        ${
+          this.config.showFooter && this.config.groupUrl
+            ? `
+          <div class="telegram-widget-footer">
+            <a href="${this.escapeHtml(this.config.groupUrl)}" 
+               target="_blank" 
+               rel="noopener noreferrer"
+               class="telegram-widget-join-button">
+              <span class="telegram-widget-join-content">
+                <svg class="telegram-widget-join-icon" viewBox="0 0 24 24">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                </svg>
+                Tham gia Group Telegram
+              </span>
+            </a>
+          </div>
+        `
+            : ""
+        }
+      </div>
+    `;
+
+    this.messagesContainer = this.container.querySelector(
+      ".telegram-widget-messages",
+    );
+  }
+
+  private connect(): void {
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      this.setError(
+        "Không thể kết nối sau nhiều lần thử. Vui lòng tải lại trang.",
+      );
+      return;
+    }
+
+    try {
+      // Connect without groupId - backend sends all messages
+      this.eventSource = new EventSource(
+        `${this.config.apiUrl}/telegram/stream`,
+      );
+
+      this.eventSource.onopen = () => {
+        this.isConnected = true;
+        this.error = null;
+        this.reconnectAttempts = 0;
+        this.updateStatus();
+        console.log("✅ Connected to Telegram stream");
+      };
+
+      this.eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+
+          if (data.type === "init") {
+            // Store all messages
+            this.allMessages = [...data.messages].reverse();
+            // Filter by groupId if specified
+            this.filterAndRenderMessages();
+          } else if (data.type === "message") {
+            // Add to all messages
+            this.allMessages.push(data.message);
+            // Keep max 200 messages total
+            if (this.allMessages.length > 200) {
+              this.allMessages.shift();
+            }
+            // Filter and render
+            this.filterAndRenderMessages();
+          }
+        } catch (err) {
+          console.error("Error parsing message:", err);
+        }
+      };
+
+      this.eventSource.onerror = () => {
+        console.error("❌ SSE connection error");
+        this.isConnected = false;
+        this.updateStatus();
+
+        if (this.eventSource) {
+          this.eventSource.close();
+        }
+
+        this.reconnectAttempts += 1;
+        const delay =
+          this.baseReconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
+        const maxDelay = 30000;
+        const reconnectDelay = Math.min(delay, maxDelay);
+
+        this.setError(
+          `Mất kết nối, đang thử kết nối lại (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`,
+        );
+
+        this.reconnectTimeout = window.setTimeout(
+          () => this.connect(),
+          reconnectDelay,
+        );
+      };
+    } catch (err) {
+      console.error("Error connecting to Telegram stream:", err);
+      this.setError("Không thể kết nối đến Telegram");
+    }
+  }
+
+  private filterAndRenderMessages(): void {
+    // Filter messages by groupId if specified
+    if (this.actualGroupId) {
+      this.messages = this.allMessages
+        .filter((msg) => msg.groupId === this.actualGroupId)
+        .slice(-this.config.maxMessages);
+    } else {
+      // If no groupId, show all messages (limited to maxMessages)
+      this.messages = this.allMessages.slice(-this.config.maxMessages);
+    }
+    this.renderMessages();
+  }
+
+  private renderMessages(): void {
+    if (!this.messagesContainer) return;
+
+    if (this.messages.length === 0) {
+      this.messagesContainer.innerHTML = `
+        <div class="telegram-widget-empty">
+          <p class="telegram-widget-empty-text">Chưa có tin nhắn nào</p>
+        </div>
+      `;
+      return;
+    }
+
+    this.messagesContainer.innerHTML = this.messages
+      .map((msg) => this.renderMessage(msg))
+      .join("");
+
+    this.updateStatus();
+
+    if (this.config.autoScroll) {
+      this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
+    }
+  }
+
+  private renderMessage(msg: TelegramChatMessage): string {
+    const isBlurred = this.config.blurredUsernames.includes(
+      msg.sender.username || "",
+    );
+    const avatarUrl = msg.sender.avatar?.startsWith("/")
+      ? `${this.config.apiUrl}${msg.sender.avatar}`
+      : msg.sender.avatar;
+
+    const messageStyle =
+      this.messagesContainer?.getAttribute("data-message-style") || "elevated";
+    const avatarStyle =
+      this.messagesContainer?.getAttribute("data-avatar-style") || "circle";
+
+    return `
+      <div class="telegram-widget-message ${messageStyle}">
+        ${
+          this.config.showAvatar
+            ? `
+        <img src="${this.escapeHtml(avatarUrl || "")}" 
+             alt="${this.escapeHtml(msg.sender.name)}"
+             class="telegram-widget-avatar ${avatarStyle}"
+             loading="lazy" />
+        `
+            : ""
+        }
+        <div class="telegram-widget-message-content">
+          <div class="telegram-widget-message-header">
+            <span class="telegram-widget-sender-name">${this.escapeHtml(msg.sender.name)}</span>
+            ${
+              this.config.showTimestamp
+                ? `
+            <span class="telegram-widget-timestamp">${this.formatTime(msg.timestamp)}</span>
+            `
+                : ""
+            }
+          </div>
+          <div class="${isBlurred ? "telegram-widget-blurred" : ""}">
+            ${this.renderMessageContent(msg)}
+          </div>
+          ${
+            isBlurred
+              ? `
+            <a href="${this.escapeHtml(this.config.groupUrl)}" 
+               target="_blank"
+               rel="noopener noreferrer"
+               class="telegram-widget-blur-overlay">
+              <div class="telegram-widget-blur-message">
+                <p class="telegram-widget-blur-text">${this.escapeHtml(this.config.blurMessage)}</p>
+              </div>
+            </a>
+          `
+              : ""
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  private renderMessageContent(msg: TelegramChatMessage): string {
+    if (msg.type === "photo" && msg.photo) {
+      const photoUrl = msg.photo.url.startsWith("/")
+        ? `${this.config.apiUrl}${msg.photo.url}`
+        : msg.photo.url;
+
+      return `
+        <div class="telegram-widget-photo-container">
+          <div class="telegram-widget-photo-wrapper" onclick="window.open('${this.escapeHtml(photoUrl)}', '_blank')">
+            <img src="${this.escapeHtml(photoUrl)}" 
+                 alt="Photo"
+                 class="telegram-widget-photo"
+                 loading="lazy" />
+          </div>
+          ${msg.text ? `<p class="telegram-widget-message-text" style="margin-top: 0.5rem;">${this.escapeHtml(msg.text)}</p>` : ""}
+        </div>
+      `;
+    }
+
+    if (msg.type === "sticker" && msg.sticker) {
+      const maxSize = 120;
+      const scale = Math.min(
+        maxSize / (msg.sticker.width || maxSize),
+        maxSize / (msg.sticker.height || maxSize),
+      );
+      const width = (msg.sticker.width || maxSize) * scale;
+      const height = (msg.sticker.height || maxSize) * scale;
+
+      const stickerUrl = msg.sticker.url.startsWith("/")
+        ? `${this.config.apiUrl}${msg.sticker.url}`
+        : msg.sticker.url;
+
+      if (msg.sticker.isVideo) {
+        return `
+          <div class="telegram-widget-sticker-container">
+            <video src="${this.escapeHtml(stickerUrl)}"
+                   width="${width}"
+                   height="${height}"
+                   autoplay
+                   loop
+                   muted
+                   playsinline
+                   class="telegram-widget-sticker"></video>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="telegram-widget-sticker-container">
+          <img src="${this.escapeHtml(stickerUrl)}"
+               alt="${this.escapeHtml(msg.sticker.emoji || "Sticker")}"
+               width="${width}"
+               height="${height}"
+               class="telegram-widget-sticker"
+               loading="lazy" />
+        </div>
+      `;
+    }
+
+    if (msg.text) {
+      return `<p class="telegram-widget-message-text">${this.escapeHtml(msg.text)}</p>`;
+    }
+
+    return "";
+  }
+
+  private updateStatus(): void {
+    const statusEl = this.container.querySelector(".telegram-widget-status");
+    const countEl = this.container.querySelector(".telegram-widget-count");
+
+    if (statusEl) {
+      statusEl.className = `telegram-widget-status ${this.isConnected ? "connected" : "disconnected"}`;
+    }
+
+    if (countEl) {
+      countEl.textContent = `${this.messages.length} tin nhắn`;
+    }
+  }
+
+  private setError(message: string): void {
+    this.error = message;
+    const errorEl = this.container.querySelector(".telegram-widget-error");
+    const errorTextEl = this.container.querySelector(
+      ".telegram-widget-error-text",
+    );
+
+    if (errorEl && errorTextEl) {
+      errorTextEl.textContent = message;
+      (errorEl as HTMLElement).style.display = "block";
+    }
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  private formatTime(timestamp: number): string {
+    return new Date(timestamp).toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  private injectCustomCSS(): void {
+    if (!this.config.customCSS) return;
+
+    // Remove existing custom style if any
+    if (this.customStyleElement) {
+      this.customStyleElement.remove();
+    }
+
+    // Create style element
+    this.customStyleElement = document.createElement("style");
+    this.customStyleElement.setAttribute("data-telegram-widget-custom", "");
+
+    // Scope CSS to this widget instance
+    const widgetId = this.container.id;
+    const scopedCSS = this.scopeCSS(this.config.customCSS, `#${widgetId}`);
+
+    this.customStyleElement.textContent = scopedCSS;
+    document.head.appendChild(this.customStyleElement);
+  }
+
+  private scopeCSS(css: string, scope: string): string {
+    // Simple CSS scoping - prepend scope to each selector
+    return css.replace(/([^{}]+)\{/g, (match, selector) => {
+      const trimmedSelector = selector.trim();
+      // Skip @rules like @media, @keyframes
+      if (trimmedSelector.startsWith("@")) {
+        return match;
+      }
+      // Scope the selector
+      const scopedSelector = trimmedSelector
+        .split(",")
+        .map((s: any) => `${scope} ${s.trim()}`)
+        .join(", ");
+      return `${scopedSelector} {`;
+    });
+  }
+
+  public destroy(): void {
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+    }
+    if (this.eventSource) {
+      this.eventSource.close();
+    }
+    if (this.customStyleElement) {
+      this.customStyleElement.remove();
+    }
+    this.container.innerHTML = "";
+  }
+}
