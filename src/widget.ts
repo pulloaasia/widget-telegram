@@ -301,12 +301,11 @@ export class TelegramWidget {
                 : ""
             }
           </div>
-          <div class="${isBlurred ? "telegram-widget-blurred" : ""}">
+          <div class="telegram-widget-message-body ${isBlurred ? "telegram-widget-blurred" : ""}">
             ${this.renderMessageContent(msg)}
-          </div>
-          ${
-            isBlurred
-              ? `
+            ${
+              isBlurred
+                ? `
             <a href="${this.escapeHtml(this.config.groupUrl)}" 
                target="_blank"
                rel="noopener noreferrer"
@@ -316,8 +315,9 @@ export class TelegramWidget {
               </div>
             </a>
           `
-              : ""
-          }
+                : ""
+            }
+          </div>
         </div>
       </div>
     `;

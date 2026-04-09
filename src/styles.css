@@ -36,13 +36,13 @@
 .telegram-widget-header.gradient {
   background: linear-gradient(
     135deg,
-    var(--tw-primary, #9333ea),
-    var(--tw-secondary, #4f46e5)
+    var(--tw-primary, #34d399),
+    var(--tw-secondary, #10b981)
   );
 }
 
 .telegram-widget-header.solid {
-  background: var(--tw-primary, #9333ea);
+  background: var(--tw-primary, #34d399);
 }
 
 .telegram-widget-header.glass {
@@ -261,7 +261,7 @@
 }
 
 .telegram-widget-avatar:hover {
-  border-color: var(--tw-primary, #9333ea);
+  border-color: var(--tw-primary, #34d399);
   transform: scale(1.1);
 }
 
@@ -282,6 +282,10 @@
   min-width: 0;
 }
 
+.telegram-widget-message-body {
+  position: relative;
+}
+
 .telegram-widget-message-header {
   display: flex;
   align-items: center;
@@ -298,7 +302,7 @@
 }
 
 .telegram-widget-sender-name:hover {
-  color: var(--tw-primary, #9333ea);
+  color: var(--tw-primary, #34d399);
 }
 
 .telegram-widget-timestamp {
@@ -370,11 +374,15 @@
   filter: blur(8px);
   user-select: none;
   transition: filter var(--tw-animation-speed, 0.3s) ease;
+  position: relative;
 }
 
 .telegram-widget-blur-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -384,6 +392,7 @@
   border-radius: var(--tw-border-radius, 0.5rem);
   text-decoration: none;
   transition: all var(--tw-animation-speed, 0.3s) ease;
+  z-index: 1;
 }
 
 .telegram-widget-blur-overlay:hover {
@@ -393,14 +402,14 @@
 .telegram-widget-blur-message {
   text-align: center;
   padding: 0.75rem 1.5rem;
-  background: linear-gradient(
-    135deg,
-    var(--tw-primary, #9333ea),
-    var(--tw-secondary, #4f46e5)
-  );
   border-radius: var(--tw-border-radius, 0.5rem);
   box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
   transition: all var(--tw-animation-speed, 0.3s) ease;
+  background: linear-gradient(
+    135deg,
+    var(--tw-primary, #34d399),
+    var(--tw-secondary, #1bcc8b)
+  );
 }
 
 .telegram-widget-blur-overlay:hover .telegram-widget-blur-message {
@@ -428,8 +437,8 @@
   padding: 0.75rem 1.5rem;
   background: linear-gradient(
     135deg,
-    var(--tw-primary, #3b82f6),
-    var(--tw-secondary, #2563eb)
+    var(--tw-primary, #34d399),
+    var(--tw-secondary, #10b981)
   );
   color: white;
   font-size: var(--tw-font-size-base, 0.875rem);
