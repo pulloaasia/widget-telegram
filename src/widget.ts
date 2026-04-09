@@ -301,23 +301,25 @@ export class TelegramWidget {
                 : ""
             }
           </div>
-          <div class="telegram-widget-message-body" style="position: relative;">
-            <div class="${isBlurred ? "telegram-widget-blurred" : ""}">
-              ${this.renderMessageContent(msg)}
-            </div>
+          <div class="telegram-widget-message-body">
             ${
               isBlurred
                 ? `
-            <a href="${this.escapeHtml(this.config.groupUrl)}" 
-               target="_blank"
-               rel="noopener noreferrer"
-               class="telegram-widget-blur-overlay">
-              <div class="telegram-widget-blur-message">
-                <p class="telegram-widget-blur-text">${this.escapeHtml(this.config.blurMessage)}</p>
+            <div class="telegram-widget-blur-wrapper">
+              <div class="telegram-widget-blurred">
+                ${this.renderMessageContent(msg)}
               </div>
-            </a>
+              <div class="telegram-widget-blur-button-container">
+                <a href="${this.escapeHtml(this.config.groupUrl)}" 
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="telegram-widget-blur-button">
+                  <span class="telegram-widget-blur-text">${this.escapeHtml(this.config.blurMessage)}</span>
+                </a>
+              </div>
+            </div>
           `
-                : ""
+                : this.renderMessageContent(msg)
             }
           </div>
         </div>
