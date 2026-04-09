@@ -301,8 +301,10 @@ export class TelegramWidget {
                 : ""
             }
           </div>
-          <div class="telegram-widget-message-body ${isBlurred ? "telegram-widget-blurred" : ""}">
-            ${this.renderMessageContent(msg)}
+          <div class="telegram-widget-message-body" style="position: relative;">
+            <div class="${isBlurred ? "telegram-widget-blurred" : ""}">
+              ${this.renderMessageContent(msg)}
+            </div>
             ${
               isBlurred
                 ? `

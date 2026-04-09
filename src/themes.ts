@@ -8,8 +8,8 @@ export interface ThemeConfig {
 export const themes: Record<string, ThemeConfig> = {
   dark: {
     colors: {
-      primary: "#9333ea",
-      secondary: "#4f46e5",
+      primary: "#34d399",
+      secondary: "#10b981",
       background: "#111827",
       surface: "#1f2937",
       text: "#e5e7eb",
