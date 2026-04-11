@@ -51,13 +51,22 @@ export interface CustomStyles {
   animationSpeed?: "none" | "slow" | "normal" | "fast";
 }
 
+export interface GroupConfig {
+  groupId: number;
+  title: string;
+  groupUrl?: string; // URL for blur message button
+  blurredUsernames?: string[];
+}
+
 export interface WidgetConfig {
   apiUrl: string;
   groupId?: number; // Optional: Specific group ID, if not provided will use first active group
+  groups?: GroupConfig[]; // Multiple groups configuration for tabs
   maxMessages?: number;
   autoScroll?: boolean;
-  groupUrl?: string;
-  title?: string;
+  groupUrl?: string; // Deprecated: use supportUrl instead (for backward compatibility)
+  supportUrl?: string; // URL for footer "Join Telegram Group" button
+  title?: string; // Widget title (shown in header)
   blurredUsernames?: string[];
   blurMessage?: string;
   height?: string;

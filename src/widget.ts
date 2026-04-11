@@ -1,4 +1,4 @@
-import { TelegramChatMessage, WidgetConfig } from "./types";
+import { TelegramChatMessage, WidgetConfig, GroupConfig } from "./types";
 import { getThemeConfig, generateCSSVariables } from "./themes";
 import "./styles.css";
 
@@ -7,10 +7,17 @@ export class TelegramWidget {
   private config: Required<
     Omit<
       WidgetConfig,
-      "groupId" | "customColors" | "customStyles" | "customCSS"
+      | "groupId"
+      | "groups"
+      | "customColors"
+      | "customStyles"
+      | "customCSS"
+      | "supportUrl"
     >
   > & {
     groupId?: number;
+    groups?: GroupConfig[];
+    supportUrl?: string;
     customColors?: WidgetConfig["customColors"];
     customStyles?: WidgetConfig["customStyles"];
     customCSS?: string;
@@ -27,6 +34,7 @@ export class TelegramWidget {
   private readonly baseReconnectDelay: number = 3000;
   private actualGroupId: number | null = null;
   private customStyleElement: HTMLStyleElement | null = null;
+  private activeGroupIndex: number = 0; // Track active tab
 
   constructor(containerId: string, config: WidgetConfig) {
     const element = document.getElementById(containerId);
@@ -42,9 +50,11 @@ export class TelegramWidget {
     this.config = {
       apiUrl: config.apiUrl,
       groupId: config.groupId,
+      groups: config.groups,
       maxMessages: config.maxMessages || 50,
       autoScroll: config.autoScroll !== false,
-      groupUrl: config.groupUrl || "",
+      groupUrl: config.groupUrl || "", // Backward compatibility
+      supportUrl: config.supportUrl || config.groupUrl || "", // New: footer button URL
       title: config.title || "Telegram Group Chat",
       blurredUsernames: config.blurredUsernames || [],
       blurMessage: config.blurMessage || "Tham gia nhóm để xem kèo",
@@ -59,6 +69,13 @@ export class TelegramWidget {
       showFooter: config.showFooter !== false,
       compactMode: config.compactMode || false,
     };
+
+    // Random active tab for multi-group mode
+    if (this.config.groups && this.config.groups.length > 1) {
+      this.activeGroupIndex = Math.floor(
+        Math.random() * this.config.groups.length,
+      );
+    }
 
     this.init();
   }
@@ -95,6 +112,12 @@ export class TelegramWidget {
     const avatarStyle = themeConfig.styles.avatarStyle || "circle";
     const compactClass = this.config.compactMode ? "compact" : "";
 
+    // Check if multi-group mode
+    const hasMultipleGroups =
+      this.config.groups && this.config.groups.length > 1;
+    const displayTitle = this.config.title; // Always use config.title for header
+    const footerUrl = this.config.supportUrl; // Use supportUrl for footer button
+
     this.container.innerHTML = `
       <div class="telegram-widget-container ${compactClass}" style="${cssVars}">
         ${
@@ -103,12 +126,31 @@ export class TelegramWidget {
         <div class="telegram-widget-header ${headerStyle}">
           <div class="telegram-widget-header-left">
             <span class="telegram-widget-icon">💬</span>
-            <h2 class="telegram-widget-title">${this.escapeHtml(this.config.title)}</h2>
+            <h2 class="telegram-widget-title">${this.escapeHtml(displayTitle)}</h2>
           </div>
           <div class="telegram-widget-header-right">
             <div class="telegram-widget-status ${this.isConnected ? "connected" : "disconnected"}"></div>
             <span class="telegram-widget-count">${this.messages.length} tin nhắn</span>
           </div>
+        </div>
+        `
+            : ""
+        }
+        ${
+          hasMultipleGroups
+            ? `
+        <div class="telegram-widget-tabs">
+          ${this.config
+            .groups!.map(
+              (group, index) => `
+            <button 
+              class="telegram-widget-tab ${index === this.activeGroupIndex ? "active" : ""}"
+              data-group-index="${index}">
+              ${this.escapeHtml(group.title)}
+            </button>
+          `,
+            )
+            .join("")}
         </div>
         `
             : ""
@@ -122,10 +164,10 @@ export class TelegramWidget {
           </div>
         </div>
         ${
-          this.config.showFooter && this.config.groupUrl
+          this.config.showFooter && footerUrl
             ? `
           <div class="telegram-widget-footer">
-            <a href="${this.escapeHtml(this.config.groupUrl)}" 
+            <a href="${this.escapeHtml(footerUrl)}" 
                target="_blank" 
                rel="noopener noreferrer"
                class="telegram-widget-join-button">
@@ -146,6 +188,19 @@ export class TelegramWidget {
     this.messagesContainer = this.container.querySelector(
       ".telegram-widget-messages",
     );
+
+    // Attach tab click handlers
+    if (hasMultipleGroups) {
+      const tabs = this.container.querySelectorAll(".telegram-widget-tab");
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", (e) => {
+          const index = parseInt(
+            (e.target as HTMLElement).getAttribute("data-group-index") || "0",
+          );
+          this.switchTab(index);
+        });
+      });
+    }
   }
 
   private connect(): void {
@@ -230,16 +285,41 @@ export class TelegramWidget {
   }
 
   private filterAndRenderMessages(): void {
-    // Filter messages by groupId if specified
-    if (this.actualGroupId) {
+    // Multi-group mode
+    if (this.config.groups && this.config.groups.length > 0) {
+      const currentGroup = this.config.groups[this.activeGroupIndex];
+      this.messages = this.allMessages
+        .filter((msg) => msg.groupId === currentGroup.groupId)
+        .slice(-this.config.maxMessages);
+    }
+    // Single group mode with groupId
+    else if (this.actualGroupId) {
       this.messages = this.allMessages
         .filter((msg) => msg.groupId === this.actualGroupId)
         .slice(-this.config.maxMessages);
-    } else {
-      // If no groupId, show all messages (limited to maxMessages)
+    }
+    // Show all messages
+    else {
       this.messages = this.allMessages.slice(-this.config.maxMessages);
     }
     this.renderMessages();
+  }
+
+  private switchTab(index: number): void {
+    if (index === this.activeGroupIndex) return;
+
+    this.activeGroupIndex = index;
+    this.filterAndRenderMessages();
+
+    // Update tab UI
+    const tabs = this.container.querySelectorAll(".telegram-widget-tab");
+    tabs.forEach((tab, i) => {
+      if (i === index) {
+        tab.classList.add("active");
+      } else {
+        tab.classList.remove("active");
+      }
+    });
   }
 
   private renderMessages(): void {
@@ -266,9 +346,21 @@ export class TelegramWidget {
   }
 
   private renderMessage(msg: TelegramChatMessage): string {
-    const isBlurred = this.config.blurredUsernames.includes(
-      msg.sender.username || "",
-    );
+    // Determine blurred usernames and blur button URL based on mode
+    let blurredUsernames: string[] = [];
+    let blurButtonUrl = "";
+
+    if (this.config.groups && this.config.groups.length > 0) {
+      const currentGroup = this.config.groups[this.activeGroupIndex];
+      blurredUsernames = currentGroup.blurredUsernames || [];
+      blurButtonUrl = currentGroup.groupUrl || ""; // Use group's groupUrl for blur button
+    } else {
+      blurredUsernames = this.config.blurredUsernames;
+      blurButtonUrl = this.config.groupUrl; // Backward compatibility
+    }
+
+    const isBlurred = blurredUsernames.includes(msg.sender.username || "");
+
     const avatarUrl = msg.sender.avatar?.startsWith("/")
       ? `${this.config.apiUrl}${msg.sender.avatar}`
       : msg.sender.avatar;
@@ -310,7 +402,7 @@ export class TelegramWidget {
                 ${this.renderMessageContent(msg)}
               </div>
               <div class="telegram-widget-blur-button-container">
-                <a href="${this.escapeHtml(this.config.groupUrl)}" 
+                <a href="${this.escapeHtml(blurButtonUrl)}" 
                    target="_blank"
                    rel="noopener noreferrer"
                    class="telegram-widget-blur-button">

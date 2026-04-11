@@ -1,5 +1,5 @@
 import { TelegramWidget } from "./widget";
-import { WidgetConfig, CustomColors, CustomStyles } from "./types";
+import { WidgetConfig, CustomColors, CustomStyles, GroupConfig } from "./types";
 
 // Auto-initialize widgets on page load
 if (typeof window !== "undefined") {
@@ -14,6 +14,18 @@ if (typeof window !== "undefined") {
       }
 
       const groupIdAttr = element.getAttribute("data-group-id");
+
+      // Parse groups configuration for multi-tab mode
+      const groupsAttr = element.getAttribute("data-groups");
+      let groups: GroupConfig[] | undefined;
+
+      if (groupsAttr) {
+        try {
+          groups = JSON.parse(groupsAttr);
+        } catch (e) {
+          console.error("Failed to parse data-groups:", e);
+        }
+      }
 
       // Parse custom colors
       const customColors: CustomColors = {};
@@ -83,14 +95,20 @@ if (typeof window !== "undefined") {
       const config: WidgetConfig = {
         apiUrl: apiUrl,
         groupId: groupIdAttr ? parseInt(groupIdAttr) : undefined,
+        groups: groups,
         maxMessages: parseInt(
           element.getAttribute("data-max-messages") || "50",
         ),
         autoScroll: element.getAttribute("data-auto-scroll") !== "false",
-        groupUrl: element.getAttribute("data-group-url") || "",
+        groupUrl: element.getAttribute("data-group-url") || "", // Backward compatibility
+        supportUrl:
+          element.getAttribute("data-support-url") ||
+          element.getAttribute("data-group-url") ||
+          "", // Footer button URL
         title: element.getAttribute("data-title") || "Telegram Group Chat",
         blurredUsernames: (element.getAttribute("data-blurred-usernames") || "")
           .split(",")
+          .map((u) => u.trim())
           .filter(Boolean),
         blurMessage:
           element.getAttribute("data-blur-message") ||
@@ -123,6 +141,7 @@ export type {
   TelegramChatMessage,
   CustomColors,
   CustomStyles,
+  GroupConfig,
 } from "./types";
 
 // Global namespace for browser usage

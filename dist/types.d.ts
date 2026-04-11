@@ -48,12 +48,20 @@ export interface CustomStyles {
     headerStyle?: "gradient" | "solid" | "glass" | "minimal";
     animationSpeed?: "none" | "slow" | "normal" | "fast";
 }
+export interface GroupConfig {
+    groupId: number;
+    title: string;
+    groupUrl?: string;
+    blurredUsernames?: string[];
+}
 export interface WidgetConfig {
     apiUrl: string;
     groupId?: number;
+    groups?: GroupConfig[];
     maxMessages?: number;
     autoScroll?: boolean;
     groupUrl?: string;
+    supportUrl?: string;
     title?: string;
     blurredUsernames?: string[];
     blurMessage?: string;

@@ -15,12 +15,14 @@ export declare class TelegramWidget {
     private readonly baseReconnectDelay;
     private actualGroupId;
     private customStyleElement;
+    private activeGroupIndex;
     constructor(containerId: string, config: WidgetConfig);
     private init;
     private fetchGroupId;
     private render;
     private connect;
     private filterAndRenderMessages;
+    private switchTab;
     private renderMessages;
     private renderMessage;
     private renderMessageContent;

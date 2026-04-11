@@ -33,6 +33,66 @@
   transition: all var(--tw-animation-speed, 0.3s) ease;
 }
 
+/* Tabs Styles */
+.telegram-widget-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--tw-border, #374151);
+  background: var(--tw-background, #111827);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.telegram-widget-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+
+.telegram-widget-tabs::-webkit-scrollbar-track {
+  background: var(--tw-background, #111827);
+}
+
+.telegram-widget-tabs::-webkit-scrollbar-thumb {
+  background: var(--tw-border, #4b5563);
+  border-radius: 2px;
+}
+
+.telegram-widget-tab {
+  flex: 1;
+  min-width: fit-content;
+  padding: 0.75rem 1.5rem;
+  font-size: var(--tw-font-size-base, 0.875rem);
+  font-weight: 500;
+  color: var(--tw-text-secondary, #9ca3af);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: all var(--tw-animation-speed, 0.3s) ease;
+  white-space: nowrap;
+}
+
+.telegram-widget-tab:hover {
+  color: var(--tw-text, #e5e7eb);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.telegram-widget-tab.active {
+  color: var(--tw-primary, #34d399);
+  border-bottom-color: var(--tw-primary, #34d399);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.telegram-widget-tab:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--tw-primary, #34d399);
+}
+
+@media (max-width: 640px) {
+  .telegram-widget-tab {
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+  }
+}
+
 .telegram-widget-header.gradient {
   background: linear-gradient(
     135deg,
@@ -445,7 +505,7 @@
 .telegram-widget-join-button {
   display: block;
   width: 100%;
-  padding: 0.75rem 1.5rem;
+  padding: 0.75rem 0;
   background: linear-gradient(
     135deg,
     var(--tw-primary, #34d399),
