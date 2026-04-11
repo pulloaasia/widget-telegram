@@ -35,6 +35,7 @@ export class TelegramWidget {
   private actualGroupId: number | null = null;
   private customStyleElement: HTMLStyleElement | null = null;
   private activeGroupIndex: number = 0; // Track active tab
+  private imagePreviewModal: HTMLElement | null = null;
 
   constructor(containerId: string, config: WidgetConfig) {
     const element = document.getElementById(containerId);
@@ -82,6 +83,7 @@ export class TelegramWidget {
 
   private async init(): Promise<void> {
     this.render();
+    this.createImagePreviewModal();
     this.injectCustomCSS();
     await this.fetchGroupId();
     // Always connect, even without groupId (backend sends all messages)
@@ -338,6 +340,7 @@ export class TelegramWidget {
       .map((msg) => this.renderMessage(msg))
       .join("");
 
+    this.attachImageClickHandlers();
     this.updateStatus();
 
     if (this.config.autoScroll) {
@@ -427,7 +430,7 @@ export class TelegramWidget {
 
       return `
         <div class="telegram-widget-photo-container">
-          <div class="telegram-widget-photo-wrapper" onclick="window.open('${this.escapeHtml(photoUrl)}', '_blank')">
+          <div class="telegram-widget-photo-wrapper" data-photo-url="${this.escapeHtml(photoUrl)}">
             <img src="${this.escapeHtml(photoUrl)}" 
                  alt="Photo"
                  class="telegram-widget-photo"
@@ -561,6 +564,74 @@ export class TelegramWidget {
     });
   }
 
+  private createImagePreviewModal(): void {
+    // Create modal element
+    const modal = document.createElement("div");
+    modal.className = "telegram-widget-image-modal";
+    modal.innerHTML = `
+      <div class="telegram-widget-image-modal-backdrop"></div>
+      <div class="telegram-widget-image-modal-content">
+        <button class="telegram-widget-image-modal-close" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="24" height="24">
+            <path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+          </svg>
+        </button>
+        <img class="telegram-widget-image-modal-img" src="" alt="Preview" />
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    this.imagePreviewModal = modal;
+
+    // Close handlers
+    const backdrop = modal.querySelector(
+      ".telegram-widget-image-modal-backdrop",
+    );
+    const closeBtn = modal.querySelector(".telegram-widget-image-modal-close");
+
+    const closeModal = () => {
+      modal.classList.remove("active");
+      document.body.style.overflow = "";
+    };
+
+    backdrop?.addEventListener("click", closeModal);
+    closeBtn?.addEventListener("click", closeModal);
+
+    // ESC key handler
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modal.classList.contains("active")) {
+        closeModal();
+      }
+    });
+  }
+
+  private attachImageClickHandlers(): void {
+    if (!this.messagesContainer) return;
+
+    const photoWrappers = this.messagesContainer.querySelectorAll(
+      ".telegram-widget-photo-wrapper",
+    );
+
+    photoWrappers.forEach((wrapper) => {
+      wrapper.addEventListener("click", (e) => {
+        e.preventDefault();
+        const photoUrl = (wrapper as HTMLElement).getAttribute(
+          "data-photo-url",
+        );
+        if (photoUrl && this.imagePreviewModal) {
+          const img = this.imagePreviewModal.querySelector(
+            ".telegram-widget-image-modal-img",
+          ) as HTMLImageElement;
+          if (img) {
+            img.src = photoUrl;
+            this.imagePreviewModal.classList.add("active");
+            document.body.style.overflow = "hidden";
+          }
+        }
+      });
+    });
+  }
+
   public destroy(): void {
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
@@ -570,6 +641,9 @@ export class TelegramWidget {
     }
     if (this.customStyleElement) {
       this.customStyleElement.remove();
+    }
+    if (this.imagePreviewModal) {
+      this.imagePreviewModal.remove();
     }
     this.container.innerHTML = "";
   }

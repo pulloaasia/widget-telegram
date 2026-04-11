@@ -16,6 +16,7 @@ export declare class TelegramWidget {
     private actualGroupId;
     private customStyleElement;
     private activeGroupIndex;
+    private imagePreviewModal;
     constructor(containerId: string, config: WidgetConfig);
     private init;
     private fetchGroupId;
@@ -32,5 +33,7 @@ export declare class TelegramWidget {
     private formatTime;
     private injectCustomCSS;
     private scopeCSS;
+    private createImagePreviewModal;
+    private attachImageClickHandlers;
     destroy(): void;
 }
