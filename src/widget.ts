@@ -36,6 +36,7 @@ export class TelegramWidget {
   private customStyleElement: HTMLStyleElement | null = null;
   private activeGroupIndex: number = 0; // Track active tab
   private imagePreviewModal: HTMLElement | null = null;
+  private scrollToBottomButton: HTMLElement | null = null;
 
   constructor(containerId: string, config: WidgetConfig) {
     const element = document.getElementById(containerId);
@@ -84,6 +85,7 @@ export class TelegramWidget {
   private async init(): Promise<void> {
     this.render();
     this.createImagePreviewModal();
+    this.createScrollToBottomButton();
     this.injectCustomCSS();
     await this.fetchGroupId();
     // Always connect, even without groupId (backend sends all messages)
@@ -164,6 +166,11 @@ export class TelegramWidget {
           <div class="telegram-widget-empty">
             <p class="telegram-widget-empty-text">Chưa có tin nhắn nào</p>
           </div>
+          <button class="telegram-widget-scroll-to-bottom" aria-label="Scroll to bottom">
+            <svg viewBox="0 0 24 24" width="20" height="20">
+              <path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
+            </svg>
+          </button>
         </div>
         ${
           this.config.showFooter && footerUrl
@@ -190,6 +197,30 @@ export class TelegramWidget {
     this.messagesContainer = this.container.querySelector(
       ".telegram-widget-messages",
     );
+
+    // Get scroll to bottom button reference
+    this.scrollToBottomButton = this.container.querySelector(
+      ".telegram-widget-scroll-to-bottom",
+    );
+
+    // Attach scroll listener to show/hide scroll-to-bottom button
+    if (this.messagesContainer) {
+      this.messagesContainer.addEventListener("scroll", () => {
+        this.updateScrollToBottomButton();
+      });
+    }
+
+    // Attach button click handler
+    if (this.scrollToBottomButton) {
+      this.scrollToBottomButton.addEventListener("click", () => {
+        if (this.messagesContainer) {
+          this.messagesContainer.scrollTo({
+            top: this.messagesContainer.scrollHeight,
+            behavior: "smooth",
+          });
+        }
+      });
+    }
 
     // Attach tab click handlers
     if (hasMultipleGroups) {
@@ -248,8 +279,21 @@ export class TelegramWidget {
             if (this.allMessages.length > 200) {
               this.allMessages.shift();
             }
-            // Filter and render
-            this.filterAndRenderMessages();
+            // Check if message belongs to current view
+            const shouldShow = this.shouldShowMessage(data.message);
+            if (shouldShow) {
+              // Add to messages array
+              this.messages.push(data.message);
+              // Keep max messages limit
+              if (this.messages.length > this.config.maxMessages) {
+                this.messages.shift();
+                // Need full re-render when removing old messages
+                this.renderMessages(false);
+              } else {
+                // Just append new message (no flicker)
+                this.renderMessages(true);
+              }
+            }
           }
         } catch (err) {
           console.error("Error parsing message:", err);
@@ -304,7 +348,7 @@ export class TelegramWidget {
     else {
       this.messages = this.allMessages.slice(-this.config.maxMessages);
     }
-    this.renderMessages();
+    this.renderMessages(false); // false = full render
   }
 
   private switchTab(index: number): void {
@@ -324,7 +368,21 @@ export class TelegramWidget {
     });
   }
 
-  private renderMessages(): void {
+  private shouldShowMessage(msg: TelegramChatMessage): boolean {
+    // Multi-group mode
+    if (this.config.groups && this.config.groups.length > 0) {
+      const currentGroup = this.config.groups[this.activeGroupIndex];
+      return msg.groupId === currentGroup.groupId;
+    }
+    // Single group mode with groupId
+    else if (this.actualGroupId) {
+      return msg.groupId === this.actualGroupId;
+    }
+    // Show all messages
+    return true;
+  }
+
+  private renderMessages(appendOnly: boolean = false): void {
     if (!this.messagesContainer) return;
 
     if (this.messages.length === 0) {
@@ -336,16 +394,64 @@ export class TelegramWidget {
       return;
     }
 
-    this.messagesContainer.innerHTML = this.messages
-      .map((msg) => this.renderMessage(msg))
-      .join("");
+    // Check if user is near bottom before rendering (within 100px of bottom)
+    const isNearBottom = this.isUserNearBottom();
 
-    this.attachImageClickHandlers();
+    if (appendOnly && this.messages.length > 0) {
+      // Remove empty state if exists
+      const emptyEl = this.messagesContainer.querySelector(
+        ".telegram-widget-empty",
+      );
+      if (emptyEl) {
+        emptyEl.remove();
+      }
+
+      // Only append the last message (no flicker)
+      const lastMessage = this.messages[this.messages.length - 1];
+      const messageEl = document.createElement("div");
+      messageEl.innerHTML = this.renderMessage(lastMessage);
+
+      // Append the new message element
+      const firstChild = messageEl.firstElementChild;
+      if (firstChild) {
+        this.messagesContainer.appendChild(firstChild);
+
+        // Attach click handler for this new message's images
+        const photoWrapper = firstChild.querySelector(
+          ".telegram-widget-photo-wrapper",
+        );
+        if (photoWrapper) {
+          this.attachImageClickHandler(photoWrapper as HTMLElement);
+        }
+      }
+    } else {
+      // Full re-render (for init or when removing old messages)
+      this.messagesContainer.innerHTML = this.messages
+        .map((msg) => this.renderMessage(msg))
+        .join("");
+
+      this.attachImageClickHandlers();
+    }
+
     this.updateStatus();
 
-    if (this.config.autoScroll) {
+    // Update scroll-to-bottom button visibility
+    this.updateScrollToBottomButton();
+
+    // Only auto-scroll if user was near bottom and autoScroll is enabled
+    if (this.config.autoScroll && isNearBottom) {
       this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
     }
+  }
+
+  private isUserNearBottom(): boolean {
+    if (!this.messagesContainer) return true;
+
+    const { scrollTop, scrollHeight, clientHeight } = this.messagesContainer;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+
+    // Consider "near bottom" if within 100px of the bottom
+    return distanceFromBottom < 100;
   }
 
   private renderMessage(msg: TelegramChatMessage): string {
@@ -613,23 +719,42 @@ export class TelegramWidget {
     );
 
     photoWrappers.forEach((wrapper) => {
-      wrapper.addEventListener("click", (e) => {
-        e.preventDefault();
-        const photoUrl = (wrapper as HTMLElement).getAttribute(
-          "data-photo-url",
-        );
-        if (photoUrl && this.imagePreviewModal) {
-          const img = this.imagePreviewModal.querySelector(
-            ".telegram-widget-image-modal-img",
-          ) as HTMLImageElement;
-          if (img) {
-            img.src = photoUrl;
-            this.imagePreviewModal.classList.add("active");
-            document.body.style.overflow = "hidden";
-          }
-        }
-      });
+      this.attachImageClickHandler(wrapper as HTMLElement);
     });
+  }
+
+  private attachImageClickHandler(wrapper: HTMLElement): void {
+    wrapper.addEventListener("click", (e) => {
+      e.preventDefault();
+      const photoUrl = wrapper.getAttribute("data-photo-url");
+      if (photoUrl && this.imagePreviewModal) {
+        const img = this.imagePreviewModal.querySelector(
+          ".telegram-widget-image-modal-img",
+        ) as HTMLImageElement;
+        if (img) {
+          img.src = photoUrl;
+          this.imagePreviewModal.classList.add("active");
+          document.body.style.overflow = "hidden";
+        }
+      }
+    });
+  }
+
+  private createScrollToBottomButton(): void {
+    // Button is now created in render() method as part of the HTML
+    // This method is kept for compatibility but does nothing
+  }
+
+  private updateScrollToBottomButton(): void {
+    if (!this.scrollToBottomButton || !this.messagesContainer) return;
+
+    const isNearBottom = this.isUserNearBottom();
+
+    if (isNearBottom) {
+      this.scrollToBottomButton.classList.remove("visible");
+    } else {
+      this.scrollToBottomButton.classList.add("visible");
+    }
   }
 
   public destroy(): void {
@@ -645,6 +770,7 @@ export class TelegramWidget {
     if (this.imagePreviewModal) {
       this.imagePreviewModal.remove();
     }
+    // scrollToBottomButton is now part of container, will be removed with container.innerHTML = ""
     this.container.innerHTML = "";
   }
 }

@@ -212,6 +212,7 @@
   padding: var(--tw-spacing-container, 1rem);
   background: var(--tw-surface, #1f2937);
   scroll-behavior: smooth;
+  position: relative;
 }
 
 .telegram-widget-messages::-webkit-scrollbar {
@@ -712,6 +713,52 @@
   transform: rotate(90deg) scale(0.95);
 }
 
+/* Scroll to Bottom Button */
+.telegram-widget-scroll-to-bottom {
+  position: absolute;
+  bottom: 1rem;
+  right: 1rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: linear-gradient(
+    135deg,
+    var(--tw-primary, #34d399),
+    var(--tw-secondary, #10b981)
+  );
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(20px) scale(0.8);
+  transition: all 0.3s ease;
+  z-index: 10;
+}
+
+.telegram-widget-scroll-to-bottom.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.telegram-widget-scroll-to-bottom:hover {
+  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+.telegram-widget-scroll-to-bottom:active {
+  transform: translateY(0) scale(0.95);
+}
+
+.telegram-widget-scroll-to-bottom svg {
+  display: block;
+}
+
 @media (max-width: 640px) {
   .telegram-widget-image-modal-content {
     max-width: 95vw;
@@ -728,5 +775,17 @@
   .telegram-widget-image-modal-close svg {
     width: 20px;
     height: 20px;
+  }
+
+  .telegram-widget-scroll-to-bottom {
+    width: 2.25rem;
+    height: 2.25rem;
+    bottom: 0.75rem;
+    right: 0.75rem;
+  }
+
+  .telegram-widget-scroll-to-bottom svg {
+    width: 18px;
+    height: 18px;
   }
 }

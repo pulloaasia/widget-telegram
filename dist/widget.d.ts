@@ -17,6 +17,7 @@ export declare class TelegramWidget {
     private customStyleElement;
     private activeGroupIndex;
     private imagePreviewModal;
+    private scrollToBottomButton;
     constructor(containerId: string, config: WidgetConfig);
     private init;
     private fetchGroupId;
@@ -24,7 +25,9 @@ export declare class TelegramWidget {
     private connect;
     private filterAndRenderMessages;
     private switchTab;
+    private shouldShowMessage;
     private renderMessages;
+    private isUserNearBottom;
     private renderMessage;
     private renderMessageContent;
     private updateStatus;
@@ -35,5 +38,8 @@ export declare class TelegramWidget {
     private scopeCSS;
     private createImagePreviewModal;
     private attachImageClickHandlers;
+    private attachImageClickHandler;
+    private createScrollToBottomButton;
+    private updateScrollToBottomButton;
     destroy(): void;
 }
